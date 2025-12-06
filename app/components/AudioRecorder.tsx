@@ -115,9 +115,14 @@ export default function AudioRecorder() {
       const audioBlob = new Blob(audioChunksRef.current, {
         type: 'audio/webm',
       });
-      transcribeAudioChunk(audioBlob);
-      // Clear chunks after processing
-      audioChunksRef.current = [];
+
+      // Validate blob size before sending
+      if (audioBlob.size > 0) {
+        console.log('Processing audio chunk:', audioBlob.size, 'bytes');
+        transcribeAudioChunk(audioBlob);
+      } else {
+        console.warn('Skipping empty audio chunk');
+      }
     }
   }, [transcribeAudioChunk]);
 
@@ -137,6 +142,7 @@ export default function AudioRecorder() {
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
+          console.log('Data available:', event.data.size, 'bytes');
           audioChunksRef.current.push(event.data);
         }
       };
@@ -144,23 +150,22 @@ export default function AudioRecorder() {
       // Process audio every 10 seconds (Groq's minimum billed length)
       intervalIdRef.current = setInterval(() => {
         if (mediaRecorder.state === 'recording') {
-          // Request data and stop temporarily
+          // Request current data from the recorder
           mediaRecorder.requestData();
-          mediaRecorder.stop();
 
-          // Process accumulated chunks after a short delay
+          // Process after a short delay to ensure data is available
           setTimeout(() => {
-            processAudioChunks();
-            // Restart recording for next interval
-            if (isRecording && mediaRecorder.state === 'inactive') {
-              mediaRecorder.start();
-              audioChunksRef.current = []; // Reset for next batch
+            if (audioChunksRef.current.length > 0) {
+              processAudioChunks();
+              // Clear chunks for next interval
+              audioChunksRef.current = [];
             }
-          }, 100);
+          }, 200);
         }
       }, 10000); // 10 seconds (optimal for Groq's billing)
 
-      mediaRecorder.start();
+      // Start recording with 1-second timeslice to ensure data capture
+      mediaRecorder.start(1000);
       setIsRecording(true);
     } catch (err: any) {
       console.error('Error starting recording:', err);
